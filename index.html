@@ -148,8 +148,10 @@ section.view{display:none}section.view.on{display:block}
 #lista div{padding:10px 12px;cursor:pointer;border-bottom:1px solid var(--line)}
 #lista div:hover,#lista div.sel{background:var(--card)}
 .ed input{min-height:40px;padding:7px 9px;text-align:right;max-width:130px;margin-left:auto;display:block}
+.sugx{font-size:13px;color:var(--mut);margin-top:4px;min-height:18px}.sugx b{color:var(--navy)}.sugx button{min-height:28px;padding:0 8px;font-size:13px;margin-left:4px}
+.ed .sg{font-size:12px;color:var(--mut);text-align:right}.ed .sg b{color:var(--navy)}
 .ed .note.bad{font-size:12px;font-weight:700;text-align:right}
-@media(max-width:600px){.ed input{margin-left:0}.ed .note.bad{text-align:left}}
+@media(max-width:600px){.ed input{margin-left:0}.ed .note.bad,.ed .sg{text-align:left}}
 .tot{display:flex;justify-content:space-between;align-items:center;gap:14px;flex-wrap:wrap;margin-top:16px}
 .tot .v{font-size:30px;font-weight:800;font-variant-numeric:tabular-nums}
 .row{display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:14px;margin-bottom:14px}
@@ -193,7 +195,7 @@ section.view{display:none}section.view.on{display:block}
           <div id="lista"></div>
         </div>
         <div><label for="aQtd">Quantidade</label><input id="aQtd" inputmode="decimal" value="1"></div>
-        <div><label for="aPreco">Preço unitário (R$)</label><input id="aPreco" inputmode="decimal" placeholder="0,00"></div>
+        <div><label for="aPreco">Preço unitário (R$)</label><input id="aPreco" inputmode="decimal" placeholder="0,00"><div class="sugx" id="aSug"></div></div>
         <button type="submit" class="g" id="bAdd">Adicionar</button>
       </div>
     </form>
@@ -321,9 +323,10 @@ async function rodaCalc(){
   catch(e){if(seq!==calcSeq)return;msg(st.etapa===2?$('#m2'):$('#m1'),erroTxt(e),false)}
   $('#calcArea').classList.remove('calc');
 }
+const sugDe=id=>{const i=st.itens.findIndex(x=>x.id===id),s=calcRes?.itens?.[i]?.sugerido;return s>0?`Sugerido <b>${brl(s)}</b>`:''};
 const flagDe=id=>{const i=st.itens.findIndex(x=>x.id===id);return calcRes?.itens?.[i]?.abaixo===true};
 function pintaFlags(){
-  document.querySelectorAll('#iBody tr[data-id],#rBody tr[data-id]').forEach(tr=>{const a=flagDe(tr.dataset.id),i=tr.querySelector('input[data-f=preco]'),d=tr.querySelector('[data-c=min]');if(!i)return;if(a)i.setAttribute('aria-invalid','true');else i.removeAttribute('aria-invalid');if(d)d.textContent=a?'Abaixo do permitido':''});
+  document.querySelectorAll('#iBody tr[data-id],#rBody tr[data-id]').forEach(tr=>{const a=flagDe(tr.dataset.id),i=tr.querySelector('input[data-f=preco]'),d=tr.querySelector('[data-c=min]');if(!i)return;if(a)i.setAttribute('aria-invalid','true');else i.removeAttribute('aria-invalid');if(d)d.textContent=a?'Abaixo do permitido':'';const g=tr.querySelector('[data-c=sug]');if(g)g.innerHTML=sugDe(tr.dataset.id)});
 }
 const temAbaixo=()=>!!calcRes&&(calcRes.itens.some(x=>x.abaixo)||(st.modo==='mix'&&calcRes.mix_abaixo));
 
@@ -392,8 +395,13 @@ function drawInicio(){
 const lista=$('#lista');let hits=[],hi=-1;
 function search(q){q=q.trim().toLowerCase();if(!q)return[];return produtos.filter(p=>(p.codigo+' '+p.nome).toLowerCase().includes(q)).slice(0,30)}
 function drawList(){lista.innerHTML=hits.map((p,i)=>`<div data-i="${i}" class="${i===hi?'sel':''}"><b>${esc(p.codigo)}</b> · ${esc(p.nome)}${p.propria?'<span class="tag">Linha própria</span>':''}</div>`).join('')||`<div class="note">${produtos.length?'Nenhum produto encontrado':'Carregando produtos…'}</div>`;lista.style.display='block'}
-function pick(p){sel=p;$('#aProd').value=`${p.codigo} · ${p.nome}`;lista.style.display='none';$('#aQtd').focus();$('#aQtd').select()}
-$('#aProd').addEventListener('input',e=>{sel=null;hits=search(e.target.value);hi=-1;drawList()});
+let sugAtual=null;
+async function mostraSug(p){const el=$('#aSug');el.textContent='';sugAtual=null;if(!p)return;
+  try{const r=await calcular([{produto_id:p.id,qtd:1,preco:1}],st.prazo,st.modo);if(sel!==p)return;const s=r.itens[0].sugerido;
+    if(s>0){sugAtual=+s;el.innerHTML=`Preço sugerido: <b>${brl(s)}</b>${r.prazo&&+r.prazo.pm>0?` <span>(${esc(r.prazo.txt)})</span>`:''}<button type="button" class="lk" id="bUsaSug">Usar</button>`}}catch(e){}}
+function pick(p){sel=p;$('#aProd').value=`${p.codigo} · ${p.nome}`;lista.style.display='none';mostraSug(p);$('#aQtd').focus();$('#aQtd').select()}
+$('#aSug').addEventListener('click',e=>{if(e.target.id==='bUsaSug'&&sugAtual){$('#aPreco').value=nf(sugAtual);$('#aPreco').focus()}});
+$('#aProd').addEventListener('input',e=>{sel=null;$('#aSug').textContent='';hits=search(e.target.value);hi=-1;drawList()});
 $('#aProd').addEventListener('keydown',e=>{if(lista.style.display!=='block')return;if(e.key==='ArrowDown'){hi=Math.min(hi+1,hits.length-1);drawList();e.preventDefault()}else if(e.key==='ArrowUp'){hi=Math.max(hi-1,0);drawList();e.preventDefault()}else if(e.key==='Enter'&&hits.length){pick(hits[hi>=0?hi:0]);e.preventDefault()}else if(e.key==='Escape')lista.style.display='none'});
 lista.addEventListener('mousedown',e=>{const d=e.target.closest('[data-i]');if(d){e.preventDefault();pick(hits[+d.dataset.i])}});
 $('#aProd').addEventListener('blur',()=>setTimeout(()=>lista.style.display='none',150));
@@ -410,10 +418,10 @@ $('#fAdd').addEventListener('submit',async e=>{
   $('#bAdd').disabled=false;$('#aPreco').removeAttribute('aria-invalid');
   st.itens.push({id:Date.now().toString(36)+Math.random().toString(36).slice(2,6),produto_id:sel.id,codigo:sel.codigo,produto:sel.nome,unidade:sel.unidade||'',propria:!!sel.propria,qtd,preco});
   saveDraft();drawItens();agendaCalc();msg(m,'');
-  sel=null;$('#aProd').value='';$('#aPreco').value='';$('#aQtd').value='1';$('#aProd').focus();
+  sel=null;$('#aSug').textContent='';$('#aProd').value='';$('#aPreco').value='';$('#aQtd').value='1';$('#aProd').focus();
 });
 const nomeCel=it=>`<b>${esc(it.codigo)}</b> ${esc(it.produto)}${it.propria?'<span class="tag">Linha própria</span>':''}`;
-const inp=(it,f)=>`<input data-f="${f}" inputmode="decimal" value="${esc(f==='qtd'?qf(it.qtd):nf(it.preco))}" aria-label="${f==='qtd'?'Quantidade':'Preço unitário'}"${f==='preco'&&flagDe(it.id)?' aria-invalid="true"':''}>${f==='preco'?`<div class="note bad" data-c="min">${flagDe(it.id)?'Abaixo do permitido':''}</div>`:''}`;
+const inp=(it,f)=>`<input data-f="${f}" inputmode="decimal" value="${esc(f==='qtd'?qf(it.qtd):nf(it.preco))}" aria-label="${f==='qtd'?'Quantidade':'Preço unitário'}"${f==='preco'&&flagDe(it.id)?' aria-invalid="true"':''}>${f==='preco'?`<div class="sg" data-c="sug">${sugDe(it.id)}</div><div class="note bad" data-c="min">${flagDe(it.id)?'Abaixo do permitido':''}</div>`:''}`;
 function drawItens(){
   $('#iBody').innerHTML=st.itens.map(it=>`<tr data-id="${esc(it.id)}"><td>${nomeCel(it)}</td><td class="n">${inp(it,'qtd')}</td><td class="n">${inp(it,'preco')}</td><td class="n" data-c="tot">${brl(it.qtd*it.preco)}</td><td><button class="lk r" data-rm type="button">Remover</button></td></tr>`).join('')||'<tr><td colspan="5" class="note">Nenhum produto na lista. Busque acima e clique em Adicionar.</td></tr>';
   drawTot();$('#s2').disabled=maxPermitido()<2;
