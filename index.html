@@ -247,13 +247,33 @@ section.view{display:none}section.view.on{display:block}
   </div>
 </section>
 
+<style>
+.hhead,.hrow{display:grid;grid-template-columns:minmax(0,1fr) 9.5em 8.5em 9em;gap:10px;align-items:center}
+.hhead{font-size:13px;font-weight:700;color:var(--mut);padding:0 14px 6px;border-bottom:2px solid var(--line)}
+.hcard{border-bottom:1px solid var(--line)}
+.hrow{padding:12px 14px}
+.hrow b{font-size:16px}.hrow .v{text-align:right;font-variant-numeric:tabular-nums;font-weight:700}
+.hrow .cm{color:var(--green)}
+.hrow button{min-height:38px;padding:6px 12px;font-size:14px}
+.hcard.open{background:var(--card);border-radius:14px;border-bottom:0;margin:8px 0}
+.hdet{padding:0 14px 16px}
+.hdet .meta{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:8px 16px;margin-bottom:12px}
+.hdet .meta div span{display:block;font-size:12px;color:var(--mut);font-weight:600}
+.hdet .meta div b{font-size:15px}
+.hdet table{background:var(--bg);border-radius:10px}
+.mg{display:inline-block;padding:2px 10px;border-radius:99px;font-weight:800;font-size:13px;background:#eef2f7;color:var(--navy)}
+.mg.ok{background:var(--greenBg);color:var(--green)}.mg.bad{background:#fdecec;color:var(--red)}.mg.mid{background:#fff4e0;color:#9a5b00}
+.hdet .acts{display:flex;gap:8px;flex-wrap:wrap;margin-top:12px}
+.hkpi{display:grid;grid-template-columns:repeat(auto-fit,minmax(160px,1fr));gap:10px;margin-bottom:14px}
+.hkpi div{background:var(--card);border-radius:12px;padding:12px 14px}.hkpi b{display:block;font-size:22px;font-weight:800}
+@media(max-width:600px){.hhead{display:none}.hrow{grid-template-columns:minmax(0,1fr) auto;grid-template-areas:"c b" "v m";row-gap:2px}.hrow>:nth-child(1){grid-area:c}.hrow>:nth-child(2){grid-area:v;text-align:left}.hrow>:nth-child(3){grid-area:m}.hrow>:nth-child(4){grid-area:b}.hrow .v::before{content:attr(data-l)' ';font-weight:600;color:var(--mut);font-size:12px}}
+</style>
 <section class="view" id="v-historico">
   <h2 style="font-size:32px;margin-bottom:14px">Histórico de cotações</h2>
   <div class="row"><div><label for="sBusca">Buscar</label><input id="sBusca" placeholder="Cliente, vendedor, loja…"></div><div><label for="sLoja">Loja</label><select id="sLoja"><option value="">Todas</option><option>001</option><option>005</option><option>009</option></select></div></div>
-  <div class="scroll">
-  <table class="stack"><thead><tr><th>Data</th><th>Cliente</th><th>Loja / vendedor</th><th>Comissão por</th><th>Prazo</th><th class="n">Total a prazo</th><th class="n">Comissão</th><th></th></tr></thead>
-  <tbody id="sBody"></tbody></table>
-  </div>
+  <div class="hkpi hide" id="hKpi"></div>
+  <div class="hhead"><span>Cliente</span><span>Valor</span><span>Comissão</span><span></span></div>
+  <div id="sBody"></div>
   <div class="msg" id="m3" role="status"></div>
 </section>
 </main>
@@ -503,22 +523,48 @@ async function entregarPdf(o,modo,m){
 }
 
 /* ===== histórico ===== */
+let margens={},abertos=new Set();
 async function carregarHist(){
   const {data,error}=await sb.from('cotacoes').select('id,vendedor_id,vendedor,loja,cliente,modo,prazo,prazo_txt,prazo_medio,validade,obs,itens,total_prazo,total_vista,comissao,comissao_pct,criado_em').order('criado_em',{ascending:false}).limit(300);
   if(error)return msg($('#m3'),erroTxt(error),false);
-  cots=data||[];drawHist();drawInicio();
+  cots=data||[];
+  if(perfil.admin){const r=await sb.rpc('margens_admin');if(!r.error){margens={};for(const x of r.data||[])margens[x.id]=x}}
+  drawHist();drawInicio();
+}
+const mgCls=v=>!isFinite(+v)||v===null?'':+v<15?'bad':+v<20?'mid':'ok';
+const mgTag=v=>v==null?'<span class="note">—</span>':`<span class="mg ${mgCls(v)}">${nf(v,1)}%</span>`;
+function detalhe(o){
+  const mg=perfil.admin?margens[o.id]:null,mi=mg?.margens_itens||[];
+  const it=(o.itens||[]).map((x,i)=>`<tr><td>${esc(x.codigo)} ${esc(x.produto)}${x.propria?'<span class="tag">Linha própria</span>':''}</td><td class="n">${qf(x.qtd)}</td><td class="n">${brl(x.preco)}</td><td class="n">${brl(x.total)}</td><td class="n">${brl(x.comissao)}<div class="note">${nf(x.comissao_pct,2)}%</div></td>${perfil.admin?`<td class="n">${mgTag(mi[i])}</td>`:''}</tr>`).join('');
+  const share=!!navigator.canShare;
+  return `<div class="hdet">
+  <div class="meta">
+    <div><span>Data</span><b>${esc(dt(o.criado_em))}</b></div>
+    <div><span>Loja / vendedor</span><b>${esc(o.loja)}${o.vendedor?' · '+esc(o.vendedor):''}</b></div>
+    <div><span>Comissão por</span><b>${o.modo==='mix'?'Mix':'Produto'} · ${nf(o.comissao_pct,2)}%</b></div>
+    <div><span>Prazo</span><b>${esc(o.prazo_txt)}</b></div>
+    <div><span>Total à vista</span><b>${brl(o.total_vista)}</b></div>
+    ${perfil.admin?`<div><span>Margem da venda</span><b>${mgTag(mg?.margem_total)}</b></div><div><span>Margem sem linha própria</span><b>${mgTag(mg?.margem_rev)}</b></div>`:''}
+  </div>
+  <div class="scroll"><table class="stack"><thead><tr><th>Produto</th><th class="n">Qtd</th><th class="n">Preço</th><th class="n">Total</th><th class="n">Comissão</th>${perfil.admin?'<th class="n">Margem</th>':''}</tr></thead><tbody>${it}</tbody></table></div>
+  ${o.obs?`<p class="note">Obs.: ${esc(o.obs)}</p>`:''}
+  <div class="acts">${share?'<button type="button" class="g" data-a="share">Enviar PDF</button>':''}<button type="button" data-a="down">Baixar PDF</button><button type="button" class="alt" data-a="int">PDF interno</button><button type="button" class="alt" data-a="dup">Reusar produtos</button>${perfil.admin?'<button type="button" class="lk r" data-a="del">Apagar</button>':''}</div>
+  </div>`;
 }
 function drawHist(){
   const q=$('#sBusca').value.trim().toLowerCase(),l=$('#sLoja').value;
   const f=cots.filter(o=>(!l||o.loja===l)&&(!q||[o.cliente,o.vendedor,o.loja,o.obs].join(' ').toLowerCase().includes(q)));
-  const share=!!navigator.canShare;
-  $('#sBody').innerHTML=f.map(o=>`<tr data-id="${esc(o.id)}"><td>${esc(dt(o.criado_em))}</td><td><b>${esc(o.cliente)}</b><div class="note">${Array.isArray(o.itens)?o.itens.length:0} produto(s)</div></td><td>${esc(o.loja)}${o.vendedor?' · '+esc(o.vendedor):''}</td><td>${o.modo==='mix'?'Mix':'Produto'}</td><td>${esc(o.prazo_txt)}</td><td class="n">${brl(o.total_prazo)}<div class="note">à vista ${brl(o.total_vista)}</div></td><td class="n"><b>${brl(o.comissao)}</b><div class="note">${nf(o.comissao_pct,2)}%</div></td><td style="white-space:nowrap">${share?'<button class="lk" data-a="share" type="button">Enviar</button>':''}<button class="lk" data-a="down" type="button">PDF</button><button class="lk" data-a="int" type="button">Interno</button><button class="lk" data-a="dup" type="button">Reusar</button>${perfil.admin?'<button class="lk r" data-a="del" type="button">Apagar</button>':''}</td></tr>`).join('')||'<tr><td colspan="8" class="note">Nenhuma cotação ainda.</td></tr>';
+  $('#sBody').innerHTML=f.map(o=>{const ab=abertos.has(o.id);return`<div class="hcard${ab?' open':''}" data-id="${esc(o.id)}"><div class="hrow"><div><b>${esc(o.cliente)}</b><div class="note">${esc(dd(o.criado_em))}${perfil.admin&&o.vendedor?' · '+esc(o.vendedor):''}</div></div><div class="v" data-l="Valor">${brl(o.total_prazo)}</div><div class="v cm" data-l="Comissão">${brl(o.comissao)}</div><div style="text-align:right"><button type="button" class="alt" data-a="det" aria-expanded="${ab}">${ab?'Fechar':'Mais detalhes'}</button></div></div>${ab?detalhe(o):''}</div>`}).join('')||'<p class="note">Nenhuma cotação ainda.</p>';
+  const k=$('#hKpi');
+  if(perfil.admin&&f.length){const tot=f.reduce((a,o)=>a+(+o.total_prazo||0),0),com=f.reduce((a,o)=>a+(+o.comissao||0),0);let pl=0,pm=0;for(const o of f){const m=margens[o.id];if(m&&m.margem_total!=null){pl+=+o.total_prazo;pm+=+o.total_prazo*m.margem_total}}
+    k.innerHTML=`<div><span class="note">Cotações</span><b>${f.length}</b></div><div><span class="note">Valor cotado</span><b>${brl(tot)}</b></div><div><span class="note">Comissões</span><b>${brl(com)}</b></div><div><span class="note">Margem média (ponderada)</span><b>${pl?nf(pm/pl,1)+'%':'—'}</b></div>`;k.classList.remove('hide')}else k.classList.add('hide');
 }
 $('#sBusca').addEventListener('input',drawHist);$('#sLoja').addEventListener('change',drawHist);
-$('#sBody').addEventListener('click',async e=>{const b=e.target.closest('[data-a]');if(!b)return;const o=cots.find(x=>x.id===b.closest('tr').dataset.id);if(!o)return;const m=$('#m3');
+$('#sBody').addEventListener('click',async e=>{const b=e.target.closest('[data-a]');if(!b)return;const card=b.closest('.hcard'),o=cots.find(x=>x.id===card.dataset.id);if(!o)return;const m=$('#m3');
+  if(b.dataset.a==='det'){if(abertos.has(o.id))abertos.delete(o.id);else abertos.add(o.id);drawHist();return}
   if(['share','down','int'].includes(b.dataset.a))return entregarPdf(o,b.dataset.a,m);
   if(b.dataset.a==='dup'){st={...novo(),modo:o.modo||'individual',itens:(o.itens||[]).filter(x=>produtos.some(p=>p.id===x.produto_id)).map(x=>({produto_id:x.produto_id,codigo:x.codigo,produto:x.produto,unidade:x.unidade||'',propria:!!x.propria,qtd:+x.qtd,preco:+x.preco,id:Math.random().toString(36).slice(2,10)})),etapa:1,max:2,prazo:o.prazo||''};calcRes=null;ultimo=null;saveDraft();$('#doneBox').classList.add('hide');msg($('#m2'),'');location.hash='cotacao';show();msg($('#m1'),`Produtos de "${o.cliente}" carregados. Ajuste e avance.`,true);return}
-  if(b.dataset.a==='del'){if(b.dataset.ok!=='1'){b.dataset.ok='1';b.textContent='Confirmar?';setTimeout(()=>{b.dataset.ok='';b.textContent='Apagar'},4000);return}b.disabled=true;const {error}=await sb.from('cotacoes').delete().eq('id',o.id);if(error){b.disabled=false;return msg(m,erroTxt(error),false)}cots=cots.filter(x=>x.id!==o.id);drawHist();drawInicio()}
+  if(b.dataset.a==='del'){if(b.dataset.ok!=='1'){b.dataset.ok='1';b.textContent='Confirmar exclusão?';setTimeout(()=>{b.dataset.ok='';b.textContent='Apagar'},4000);return}b.disabled=true;const {error}=await sb.from('cotacoes').delete().eq('id',o.id);if(error){b.disabled=false;return msg(m,erroTxt(error),false)}cots=cots.filter(x=>x.id!==o.id);abertos.delete(o.id);drawHist();drawInicio()}
 });
 
 /* logo para o PDF */
