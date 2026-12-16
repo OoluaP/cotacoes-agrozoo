@@ -141,8 +141,10 @@ section.view{display:none}section.view.on{display:block}
 .modo.sel .ck{display:inline}
 .modoBar{display:flex;align-items:center;gap:10px;flex-wrap:wrap;margin-bottom:14px}
 .modoBar .pillM{background:var(--navy);color:#fff;font-weight:800;border-radius:99px;padding:5px 14px;font-size:14px}
-.add{display:grid;grid-template-columns:minmax(0,3fr) minmax(0,1fr) minmax(0,1.3fr) auto;gap:12px;align-items:end}
-@media(max-width:760px){.add{grid-template-columns:minmax(0,1fr) minmax(0,1fr)}.add .sug{grid-column:1/-1}.add button{grid-column:1/-1}}
+.add{display:grid;grid-template-columns:minmax(0,3fr) minmax(0,1fr) minmax(0,1.3fr) auto;gap:12px;align-items:start}
+.add label{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.add>button{margin-top:26px;min-height:46px}
+@media(max-width:760px){.add{grid-template-columns:minmax(0,1fr) minmax(0,1fr)}.add .sug{grid-column:1/-1}.add>button{grid-column:1/-1;margin-top:0}}
 .sug{position:relative}
 #lista{position:absolute;left:0;right:0;top:100%;z-index:4;background:var(--bg);border:1.5px solid var(--line);border-radius:10px;max-height:300px;overflow:auto;display:none;box-shadow:0 8px 24px rgba(0,0,0,.15)}
 #lista div{padding:10px 12px;cursor:pointer;border-bottom:1px solid var(--line)}
@@ -400,7 +402,8 @@ async function mostraSug(p){const el=$('#aSug');el.textContent='';sugAtual=null;
   try{const r=await calcular([{produto_id:p.id,qtd:1,preco:1}],st.prazo,st.modo);if(sel!==p)return;const s=r.itens[0].sugerido;
     if(s>0){sugAtual=+s;el.innerHTML=`Preço sugerido: <b>${brl(s)}</b>${r.prazo&&+r.prazo.pm>0?` <span>(${esc(r.prazo.txt)})</span>`:''}<button type="button" class="lk" id="bUsaSug">Usar</button>`}}catch(e){}}
 function pick(p){sel=p;$('#aProd').value=`${p.codigo} · ${p.nome}`;lista.style.display='none';mostraSug(p);$('#aQtd').focus();$('#aQtd').select()}
-$('#aSug').addEventListener('click',e=>{if(e.target.id==='bUsaSug'&&sugAtual){$('#aPreco').value=nf(sugAtual);$('#aPreco').focus()}});
+$('#aPreco').addEventListener('input',()=>{$('#aPreco').removeAttribute('aria-invalid');if(/preço/i.test($('#m1').textContent))msg($('#m1'),'')});
+$('#aSug').addEventListener('click',e=>{if(e.target.id==='bUsaSug'&&sugAtual){$('#aPreco').value=nf(sugAtual);$('#aPreco').removeAttribute('aria-invalid');msg($('#m1'),'');$('#aPreco').focus()}});
 $('#aProd').addEventListener('input',e=>{sel=null;$('#aSug').textContent='';hits=search(e.target.value);hi=-1;drawList()});
 $('#aProd').addEventListener('keydown',e=>{if(lista.style.display!=='block')return;if(e.key==='ArrowDown'){hi=Math.min(hi+1,hits.length-1);drawList();e.preventDefault()}else if(e.key==='ArrowUp'){hi=Math.max(hi-1,0);drawList();e.preventDefault()}else if(e.key==='Enter'&&hits.length){pick(hits[hi>=0?hi:0]);e.preventDefault()}else if(e.key==='Escape')lista.style.display='none'});
 lista.addEventListener('mousedown',e=>{const d=e.target.closest('[data-i]');if(d){e.preventDefault();pick(hits[+d.dataset.i])}});
