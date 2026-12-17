@@ -347,9 +347,10 @@ $('#fLogin').addEventListener('submit',async e=>{e.preventDefault();const m=$('#
 $('#bSair').addEventListener('click',()=>sb.auth.signOut());
 async function entrou(session){
   uid=session.user.id;
-  const {data}=await sb.from('perfis').select('nome,loja,admin').eq('id',uid).maybeSingle();
+  let {data}=await sb.from('perfis').select('nome,loja,admin,cargo').eq('id',uid).maybeSingle();
+  if(!data){({data}=await sb.from('perfis').select('nome,loja,admin').eq('id',uid).maybeSingle())}
   if(data)perfil=data;
-  $('#userNome').textContent=perfil.nome||session.user.email;$('#userLoja').textContent='Loja '+(perfil.loja||'—')+(perfil.admin?' · Gerente':'');
+  $('#userNome').textContent=perfil.nome||session.user.email;$('#userLoja').textContent='Loja '+(perfil.loja||'—')+' · '+(perfil.cargo||(perfil.admin?'Gerente':'Vendedor'));
   $('#login').classList.add('hide');$('#userBox').classList.remove('hide');$('#app').classList.remove('hide');
   padraoVendedor();
   carregarProdutos();carregarHist();show();
