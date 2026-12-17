@@ -351,9 +351,10 @@ async function entrou(session){
   if(data)perfil=data;
   $('#userNome').textContent=perfil.nome||session.user.email;$('#userLoja').textContent='Loja '+(perfil.loja||'—')+(perfil.admin?' · Gerente':'');
   $('#login').classList.add('hide');$('#userBox').classList.remove('hide');$('#app').classList.remove('hide');
-  try{$('#fVend').value=localStorage.getItem('az_vend')||perfil.nome||'';$('#fLoja').value=localStorage.getItem('az_loja')||perfil.loja||'001'}catch(e){$('#fVend').value=perfil.nome||''}
+  padraoVendedor();
   carregarProdutos();carregarHist();show();
 }
+function padraoVendedor(){$('#fVend').value=perfil.nome||'';$('#fLoja').value=perfil.loja||'001'}
 async function carregarProdutos(){const {data,error}=await sb.rpc('listar_produtos');if(error)return msg($('#m1'),erroTxt(error),false);produtos=data||[]}
 
 /* ===== navegação ===== */
@@ -380,7 +381,7 @@ function etapa(n){
 }
 $('.steps').addEventListener('click',e=>{const b=e.target.closest('[data-s]');if(b&&!b.disabled)etapa(+b.dataset.s)});
 document.addEventListener('click',e=>{const b=e.target.closest('[data-go]');if(b)etapa(+b.dataset.go)});
-function comecarNova(){st=novo();calcRes=null;ultimo=null;saveDraft();$('#doneBox').classList.add('hide');msg($('#m2'),'');msg($('#m1'),'')}
+function comecarNova(){padraoVendedor();st=novo();calcRes=null;ultimo=null;saveDraft();$('#doneBox').classList.add('hide');msg($('#m2'),'');msg($('#m1'),'')}
 $('#goNova').addEventListener('click',e=>{comecarNova();if(location.hash==='#cotacao'){e.preventDefault();show()}});
 $('#bContinuar').addEventListener('click',()=>{location.hash='cotacao'});
 $('#bNova2').addEventListener('click',()=>{comecarNova();etapa(0)});
@@ -464,7 +465,6 @@ $('#bSalvar').addEventListener('click',async()=>{
   const m=$('#m2');
   if(!$('#fCli').value.trim()){$('#fCli').focus();return msg(m,'Informe o nome do cliente.',false)}
   if(!$('#fPrazo').value.trim()){$('#fPrazo').focus();return msg(m,'Informe o prazo em dias (ex.: 30/60/90, ou 0 para à vista).',false)}
-  try{localStorage.setItem('az_vend',$('#fVend').value.trim());localStorage.setItem('az_loja',$('#fLoja').value)}catch(e){}
   $('#bSalvar').disabled=true;msg(m,'Salvando…');
   const {data,error}=await sb.rpc('salvar_cotacao',{p:{cliente:$('#fCli').value.trim(),modo:st.modo,prazo:$('#fPrazo').value,loja:$('#fLoja').value,vendedor:$('#fVend').value.trim(),obs:$('#fObs').value.trim(),itens:payloadItens()}});
   if(error){$('#bSalvar').disabled=false;return msg(m,erroTxt(error),false)}
